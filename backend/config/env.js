@@ -8,12 +8,24 @@ const DEFAULT_ORIGINS = [
   'http://localhost:3000', // Electron Printer App
 ];
 
+function normalizeOrigin(value) {
+  return String(value || '')
+    .trim()
+    .replace(/\/+$/, '');
+}
+
 function parseOriginList() {
+  const extraCsv = String(process.env.ALLOWED_ORIGINS || process.env.CORS_ORIGINS || '')
+    .split(',')
+    .map(normalizeOrigin)
+    .filter(Boolean);
+
   const candidates = [
-    process.env.FRONTEND_URL,
-    process.env.ADMIN_PWA_URL,
-    process.env.BAWAAL_WEB_URL,
-    process.env.CRAVEIT_WEB_URL,
+    normalizeOrigin(process.env.FRONTEND_URL),
+    normalizeOrigin(process.env.ADMIN_PWA_URL),
+    normalizeOrigin(process.env.BAWAAL_WEB_URL),
+    normalizeOrigin(process.env.CRAVEIT_WEB_URL),
+    ...extraCsv,
     ...DEFAULT_ORIGINS,
   ].filter(Boolean);
   return [...new Set(candidates)];

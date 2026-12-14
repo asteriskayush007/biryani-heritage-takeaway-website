@@ -42,7 +42,11 @@ function createApp({
   const cfg = getEnvConfig();
   const app = express();
 
-  app.use(helmet());
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    })
+  );
   if (cfg.nodeEnv !== 'test') {
     app.use(morgan('dev'));
   }
@@ -50,12 +54,21 @@ function createApp({
   app.use(
     cors({
       origin: (origin, callback) => {
-        if (!origin || cfg.allowedOrigins.includes(origin)) {
+        const normalized = origin ? origin.replace(/\/+$/, '') : '';
+        if (!normalized || cfg.allowedOrigins.includes(normalized)) {
           return callback(null, true);
         }
         return callback(null, false);
       },
-      methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'],
+      methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
+      allowedHeaders: [
+        'Content-Type',
+        'Authorization',
+        'X-Brand-Slug',
+        'X-Outlet-Id',
+        'X-Printer-Api-Key',
+        'Idempotency-Key',
+      ],
       credentials: true,
     })
   );
