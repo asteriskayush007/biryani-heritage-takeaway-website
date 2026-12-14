@@ -6,6 +6,8 @@ const DEFAULT_ORIGINS = [
   'http://localhost:4173', // Admin PWA Preview
   'http://localhost:8081', // React Native Web / Expo
   'http://localhost:3000', // Electron Printer App
+  'https://biryani-heritage-takeaway-website.vercel.app', // Production TBH Website
+  'https://admin-dashboard-tbh.vercel.app', // Production Admin Dashboard PWA
 ];
 
 function normalizeOrigin(value) {
