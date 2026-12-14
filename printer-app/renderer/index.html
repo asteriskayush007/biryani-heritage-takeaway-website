@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Biryani Heritage - Printer</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: #1a1a2e;
+      color: #eee;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      user-select: none;
+    }
+
+    .logo {
+      font-size: 24px;
+      font-weight: 700;
+      color: #FF8500;
+      margin-bottom: 6px;
+      letter-spacing: 1px;
+    }
+
+    .subtitle {
+      font-size: 12px;
+      color: #888;
+      margin-bottom: 30px;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+    }
+
+    .status-card {
+      background: #16213e;
+      border-radius: 16px;
+      padding: 24px 32px;
+      width: 100%;
+      max-width: 380px;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.3);
+    }
+
+    .status-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 0;
+      border-bottom: 1px solid #1a1a3e;
+    }
+
+    .status-row:last-child { border-bottom: none; }
+
+    .status-label {
+      font-size: 13px;
+      color: #888;
+    }
+
+    .status-value {
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .dot.green { background: #00c853; box-shadow: 0 0 6px #00c853; }
+    .dot.red { background: #ff1744; box-shadow: 0 0 6px #ff1744; }
+    .dot.yellow { background: #ffc107; box-shadow: 0 0 6px #ffc107; }
+
+    .text-green { color: #00c853; }
+    .text-red { color: #ff1744; }
+    .text-yellow { color: #ffc107; }
+    .text-orange { color: #FF8500; }
+
+    .log-area {
+      margin-top: 20px;
+      background: #0f0f23;
+      border-radius: 12px;
+      padding: 16px;
+      width: 100%;
+      max-width: 380px;
+      max-height: 160px;
+      overflow-y: auto;
+      font-family: 'Consolas', 'Courier New', monospace;
+      font-size: 11px;
+      color: #666;
+      line-height: 1.6;
+    }
+
+    .log-area .log-entry { margin-bottom: 2px; }
+    .log-area .log-time { color: #444; }
+    .log-area .log-success { color: #00c853; }
+    .log-area .log-error { color: #ff1744; }
+    .log-area .log-info { color: #FF8500; }
+
+    .footer {
+      margin-top: 24px;
+      font-size: 11px;
+      color: #444;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="logo">🍛 The Biryani Heritage</div>
+  <div class="subtitle">Auto Printer Service</div>
+
+  <div class="status-card">
+    <div class="status-row">
+      <span class="status-label">Printer</span>
+      <span class="status-value" id="printer-status">
+        <span class="dot yellow"></span>
+        <span class="text-yellow">Checking...</span>
+      </span>
+    </div>
+    <div class="status-row">
+      <span class="status-label">Server</span>
+      <span class="status-value" id="server-status">
+        <span class="dot yellow"></span>
+        <span class="text-yellow">Connecting...</span>
+      </span>
+    </div>
+    <div class="status-row">
+      <span class="status-label">Last Printed</span>
+      <span class="status-value text-orange" id="last-printed">None</span>
+    </div>
+    <div class="status-row">
+      <span class="status-label">Total Printed</span>
+      <span class="status-value text-orange" id="total-printed">0</span>
+    </div>
+  </div>
+
+  <div class="log-area" id="log-area">
+    <div class="log-entry"><span class="log-time">[--:--]</span> Initializing printer service...</div>
+  </div>
+
+  <div class="footer">Minimize to tray to run in background</div>
+
+  <script src="app.js"></script>
+</body>
+</html>
