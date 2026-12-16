@@ -129,6 +129,32 @@ class SupabaseRepository {
     );
   }
 
+  async findCustomerByPhone(phone) {
+    const clean = normalizePhoneE164(phone) || String(phone || '').trim();
+    if (!clean) return null;
+    const altNoPlus = clean.startsWith('+') ? clean.slice(1) : '';
+    let row = must(
+      await this.db.from('customers').select('*').eq('phone', clean).maybeSingle(),
+      'findCustomerByPhone'
+    );
+    if (!row && altNoPlus) {
+      row = must(
+        await this.db.from('customers').select('*').eq('phone', altNoPlus).maybeSingle(),
+        'findCustomerByPhoneNoPlus'
+      );
+    }
+    return row;
+  }
+
+  async findCustomerByEmail(email) {
+    const clean = String(email || '').trim().toLowerCase();
+    if (!clean) return null;
+    return must(
+      await this.db.from('customers').select('*').ilike('email', clean).maybeSingle(),
+      'findCustomerByEmail'
+    );
+  }
+
   async updateCustomerProfile(customerId, patch) {
     return must(
       await this.db

@@ -545,4 +545,121 @@ describe('FoodOps Twilio Programmable Messaging Service & Multi-Brand Isolation'
     ]);
     assert.equal(typeof getSupabaseAdmin, 'function');
   });
+
+  test('10. Customer Email/Password register & login issue session, preserve customer profile, and Razorpay 401 returns structured 502 error', async () => {
+    const repo = new InMemoryPlatformRepository();
+    const createdEmails = new Map();
+
+    const { app } = createApp({
+      repository: repo,
+      razorpayFactory: () => ({
+        keyId: 'rzp_test_invalid',
+        keySecret: 'invalid_secret',
+        client: {
+          orders: {
+            create: async () => {
+              const err = { statusCode: 401, error: { code: 'BAD_REQUEST_ERROR', description: 'Authentication failed' } };
+              throw err;
+            },
+          },
+        },
+      }),
+      adminAuthClientFactory: () => ({
+        auth: {
+          admin: {
+            createUser: async ({ email, password, user_metadata }) => {
+              if (createdEmails.has(email)) {
+                return { data: null, error: { message: 'User already registered' } };
+              }
+              const user = {
+                id: 'auth-email-cust-1',
+                email,
+                phone: '',
+                user_metadata,
+                password,
+              };
+              createdEmails.set(email, user);
+              return { data: { user }, error: null };
+            },
+          },
+        },
+      }),
+      authClientFactory: () => ({
+        auth: {
+          signInWithPassword: async ({ email, password }) => {
+            const u = createdEmails.get(email);
+            if (!u || u.password !== password) {
+              return { data: null, error: { message: 'Invalid login credentials' } };
+            }
+            return {
+              data: {
+                session: { access_token: 'cust_email_jwt_1', expires_in: 3600 },
+                user: u,
+              },
+              error: null,
+            };
+          },
+        },
+      }),
+    });
+
+    // Register
+    const reg = await invokeApp(app, {
+      method: 'POST',
+      urlPath: '/api/v1/auth/customer/register',
+      body: {
+        fullName: 'Ansh Yadav',
+        email: 'ansh@example.com',
+        phone: '9876501234',
+        password: 'password123',
+      },
+    });
+    assert.equal(reg.status, 201);
+    assert.equal(reg.json.data.accessToken, 'cust_email_jwt_1');
+    assert.equal(reg.json.data.customer.phone, '+919876501234');
+    assert.equal(reg.json.data.customer.email, 'ansh@example.com');
+
+    // Duplicate phone blocked with 409
+    const dupPhone = await invokeApp(app, {
+      method: 'POST',
+      urlPath: '/api/v1/auth/customer/register',
+      body: {
+        fullName: 'Other User',
+        email: 'other@example.com',
+        phone: '9876501234',
+        password: 'password123',
+      },
+    });
+    assert.equal(dupPhone.status, 409);
+
+    // Bad password rejected with 401
+    const badLogin = await invokeApp(app, {
+      method: 'POST',
+      urlPath: '/api/v1/auth/customer/login',
+      body: { email: 'ansh@example.com', password: 'wrong' },
+    });
+    assert.equal(badLogin.status, 401);
+
+    // Valid login succeeds with 200
+    const goodLogin = await invokeApp(app, {
+      method: 'POST',
+      urlPath: '/api/v1/auth/customer/login',
+      body: { email: 'ansh@example.com', password: 'password123' },
+    });
+    assert.equal(goodLogin.status, 200);
+    assert.equal(goodLogin.json.data.customer.email, 'ansh@example.com');
+
+    // Razorpay 401 returns structured 502 RAZORPAY_ORDER_FAILED instead of opaque 500
+    const tbhBrand = await repo.getBrandBySlugOrId('tbh');
+    const tbhMenu = await repo.getBrandMenuHydrated(tbhBrand.id);
+    const firstItem = tbhMenu.products[0];
+    const rzpFail = await invokeApp(app, {
+      method: 'POST',
+      urlPath: '/api/orders/create',
+      body: { items: [{ productId: firstItem.id, itemName: firstItem.name, quantity: 1 }] },
+    });
+    assert.equal(rzpFail.status, 502);
+    assert.equal(rzpFail.json.error.code, 'RAZORPAY_ORDER_FAILED');
+    assert.match(rzpFail.json.error.message, /Authentication failed/);
+  });
 });

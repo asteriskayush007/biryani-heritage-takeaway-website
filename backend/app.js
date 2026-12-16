@@ -37,6 +37,7 @@ function createApp({
   repository = new SupabaseRepository(),
   verifyJwt = undefined,
   authClientFactory = undefined,
+  adminAuthClientFactory = undefined,
   razorpayFactory = undefined,
   emailSender = undefined,
   messagingService = new TwilioMessagingService(),
@@ -240,7 +241,11 @@ function createApp({
 
   // Versioned Multi-Brand REST API (/api/v1/*)
   const brandsRouter = createBrandsRoutes({ repository, brandCtx });
-  app.use('/api/v1/auth', authLimiter, createAuthRoutes({ repository, authMw, authClientFactory }));
+  app.use(
+    '/api/v1/auth',
+    authLimiter,
+    createAuthRoutes({ repository, authMw, authClientFactory, adminAuthClientFactory })
+  );
   app.use('/api/v1/brands', publicLimiter, brandsRouter);
   app.use('/api/brands', publicLimiter, brandsRouter);
   app.use('/api/v1/outlets', publicLimiter, createOutletsRoutes({ repository, brandCtx }));

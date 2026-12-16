@@ -31,6 +31,24 @@ function createRazorpayClient(brandSlug) {
   };
 }
 
+async function createGatewayOrder(rzpClient, params) {
+  try {
+    return await rzpClient.orders.create(params);
+  } catch (err) {
+    const desc =
+      err?.error?.description ||
+      err?.message ||
+      'Razorpay payment order creation failed.';
+    const status = err?.statusCode === 401 ? 502 : 502;
+    throw new AppError(
+      status,
+      'RAZORPAY_ORDER_FAILED',
+      `Razorpay gateway error: ${desc}`
+    );
+  }
+}
+
 module.exports = {
   createRazorpayClient,
+  createGatewayOrder,
 };

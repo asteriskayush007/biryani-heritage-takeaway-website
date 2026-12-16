@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 const { AppError } = require('../../utils/apiResponse');
 const { computeAuthoritativeQuote } = require('../../utils/pricing');
-const { createRazorpayClient } = require('../../services/razorpayService');
+const { createGatewayOrder, createRazorpayClient } = require('../../services/razorpayService');
 const { emitPrintJobToOutlet } = require('../../services/socketService');
 const { sendReceiptEmails } = require('../../services/emailService');
 const {
@@ -243,7 +243,7 @@ class OrderService {
     let razorpayOrder = null;
     if (!isCod && !isZeroPayReward) {
       const rzp = this.razorpayFactory(brand.slug);
-      razorpayOrder = await rzp.client.orders.create({
+      razorpayOrder = await createGatewayOrder(rzp.client, {
         amount: quote.totalPaise,
         currency: 'INR',
         receipt: orderNumber,

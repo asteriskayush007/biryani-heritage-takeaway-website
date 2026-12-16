@@ -237,12 +237,25 @@ class InMemoryPlatformRepository {
   }
 
   async getOrCreateCustomerByPhone({ phone, authUserId = null, fullName = '', email = '' }) {
-    let found = this.customers.find((c) => (authUserId && c.auth_user_id === authUserId) || c.phone === phone);
+    let found = this.customers.find((c) => (authUserId && c.auth_user_id === authUserId) || (phone && c.phone === phone));
     if (!found) {
-      found = { id: crypto.randomUUID(), auth_user_id: authUserId, phone, full_name: fullName, email: email || null };
+      found = { id: crypto.randomUUID(), auth_user_id: authUserId, phone: phone || `guest-${crypto.randomUUID()}`, full_name: fullName, email: email || null };
       this.customers.push(found);
+    } else if (authUserId && !found.auth_user_id) {
+      found.auth_user_id = authUserId;
+      if (fullName && !found.full_name) found.full_name = fullName;
+      if (email && !found.email) found.email = email;
     }
     return found;
+  }
+
+  async findCustomerByPhone(phone) {
+    return this.customers.find((c) => c.phone === phone) || null;
+  }
+
+  async findCustomerByEmail(email) {
+    const clean = String(email || '').trim().toLowerCase();
+    return this.customers.find((c) => String(c.email || '').trim().toLowerCase() === clean) || null;
   }
 
   async listBrands() { return this.brands; }

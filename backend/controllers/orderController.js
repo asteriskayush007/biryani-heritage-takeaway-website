@@ -2,7 +2,7 @@ const crypto = require('crypto');
 const { getEnvConfig, normalizeOrigin } = require('../config/env');
 const { AppError, asyncHandler } = require('../utils/apiResponse');
 const { verifyRazorpayPaymentSignature } = require('../utils/crypto');
-const { createRazorpayClient } = require('../services/razorpayService');
+const { createGatewayOrder, createRazorpayClient } = require('../services/razorpayService');
 
 function assertLegacyTbhOrigin(req) {
   const rawOrigin = req.headers.origin;
@@ -68,7 +68,7 @@ function createLegacyOrderController({
     });
 
     const rzp = razorpayFactory('tbh');
-    const razorpayOrder = await rzp.client.orders.create({
+    const razorpayOrder = await createGatewayOrder(rzp.client, {
       amount: quote.totalPaise,
       currency: 'INR',
       receipt: `receipt_${Date.now()}`,
