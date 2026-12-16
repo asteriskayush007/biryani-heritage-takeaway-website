@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
 import { useMenu } from '../context/MenuContext';
+import { useCustomerAuth } from '../context/CustomerAuthContext';
 import { tbhApi } from '../lib/tbhApi';
 import { ChevronLeft, MapPin, Clock } from 'lucide-react';
 
@@ -19,6 +20,7 @@ const loadRazorpayScript = () => {
 export default function Checkout() {
   const { cart, cartTotal, cartItemCount, clearCart, appliedCoupon } = useCart();
   const { outlet, razorpayKeyId } = useMenu();
+  const { customer } = useCustomerAuth();
   const navigate = useNavigate();
   const isOrderSuccessRef = useRef(false);
 
@@ -36,6 +38,21 @@ export default function Checkout() {
   const [availableTimes, setAvailableTimes] = useState([]);
   const [serverQuote, setServerQuote] = useState(null);
   const [paymentError, setPaymentError] = useState('');
+
+  useEffect(() => {
+    if (!customer) return;
+    const parts = String(customer.full_name || '').trim().split(/\s+/);
+    const first = parts[0] || '';
+    const last = parts.slice(1).join(' ');
+    const cleanPhone = String(customer.phone || '').replace(/^\+91/, '');
+    setFormData((prev) => ({
+      ...prev,
+      firstName: prev.firstName || first,
+      lastName: prev.lastName || last,
+      phone: prev.phone || cleanPhone,
+      email: prev.email || customer.email || '',
+    }));
+  }, [customer]);
 
   useEffect(() => {
     if (cart.length === 0 && !isOrderSuccessRef.current) {

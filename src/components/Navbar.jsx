@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Menu, X, ShoppingCart } from 'lucide-react';
+import { Menu, X, ShoppingCart, User } from 'lucide-react';
 import { useCart } from '../context/CartContext';
+import { useCustomerAuth } from '../context/CustomerAuthContext';
 
 export default function Navbar() {
   const [isOpen, setIsOpen] = useState(false);
@@ -9,6 +10,7 @@ export default function Navbar() {
   const dropdownRef = useRef(null);
   const menuButtonRef = useRef(null);
   const { cartItemCount } = useCart();
+  const { isAuthenticated, customer } = useCustomerAuth();
   const location = useLocation();
   const hasHero = location.pathname === '/' || location.pathname === '/biryanis';
 
@@ -35,6 +37,12 @@ export default function Navbar() {
     { name: 'Gallery', path: '/gallery' },
     { name: 'Contact Us', path: '/contact' },
     { name: 'My Orders', path: '/my-orders' },
+    ...(isAuthenticated
+      ? [{ name: `Profile (${customer?.full_name?.split(' ')[0] || 'Account'})`, path: '/profile' }]
+      : [
+          { name: 'Login', path: '/login' },
+          { name: 'Register', path: '/register' },
+        ]),
   ];
 
   // Close dropdown when clicking outside
@@ -147,6 +155,20 @@ export default function Navbar() {
               }}
             >
               Order Now
+            </Link>
+
+            {/* Account Link */}
+            <Link
+              to={isAuthenticated ? '/profile' : '/login'}
+              className="hidden md:inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold border transition"
+              style={{
+                borderColor: showBg ? '#3D0C02' : 'rgba(255,255,255,0.6)',
+                color: showBg ? '#3D0C02' : '#ffffff',
+                background: showBg ? 'rgba(255, 243, 232, 0.7)' : 'rgba(0,0,0,0.2)',
+              }}
+            >
+              <User size={14} />
+              {isAuthenticated ? (customer?.full_name?.split(' ')[0] || 'Profile') : 'Login'}
             </Link>
 
             {/* Cart Button */}

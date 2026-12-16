@@ -262,4 +262,81 @@ export const tbhApi = {
     });
     return res.json();
   },
+
+  async registerWithEmail(payload: {
+    fullName: string;
+    email: string;
+    phone: string;
+    password: string;
+  }): Promise<{
+    accessToken: string;
+    expiresIn?: number;
+    customer: { id: string; full_name: string; phone: string; email?: string | null };
+    loyalty: { completedInCycle: number; isNinthOrderFree: boolean; totalPaidOrders?: number };
+  }> {
+    return requestJson('/api/v1/auth/customer/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async loginWithEmail(payload: { email: string; password: string }): Promise<{
+    accessToken: string;
+    expiresIn?: number;
+    customer: { id: string; full_name: string; phone: string; email?: string | null };
+    loyalty: { completedInCycle: number; isNinthOrderFree: boolean; totalPaidOrders?: number };
+  }> {
+    return requestJson('/api/v1/auth/customer/login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async sendOtp(phone: string): Promise<{ sent: boolean; phone: string }> {
+    return requestJson('/api/v1/auth/customer/otp', {
+      method: 'POST',
+      body: JSON.stringify({ phone }),
+    });
+  },
+
+  async verifyOtp(
+    phone: string,
+    token: string
+  ): Promise<{
+    accessToken: string;
+    expiresIn?: number;
+    customer: { id: string; full_name: string; phone: string; email?: string | null };
+    loyalty: { completedInCycle: number; isNinthOrderFree: boolean; totalPaidOrders?: number };
+  }> {
+    return requestJson('/api/v1/auth/customer/verify', {
+      method: 'POST',
+      body: JSON.stringify({ phone, token }),
+    });
+  },
+
+  async getCustomerProfile(token: string): Promise<{
+    customer: { id: string; full_name: string; phone: string; email?: string | null };
+    loyalty: { completedInCycle: number; isNinthOrderFree: boolean; totalPaidOrders?: number };
+  }> {
+    return requestJson('/api/v1/customers/me', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  async updateCustomerProfile(
+    token: string,
+    patch: { fullName?: string; email?: string }
+  ): Promise<{ id: string; full_name: string; phone: string; email?: string | null }> {
+    return requestJson('/api/v1/customers/me', {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify(patch),
+    });
+  },
+
+  async fetchAuthenticatedOrders(token: string) {
+    return requestJson<Array<Record<string, unknown>>>('/api/v1/orders', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
 };
