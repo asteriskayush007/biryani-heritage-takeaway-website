@@ -703,4 +703,68 @@ describe('FoodOps Twilio Programmable Messaging Service & Multi-Brand Isolation'
     assert.equal(num1, 'BWL-0001');
     assert.equal(num2, 'BWL-0002');
   });
+
+  test('12. SupabaseRepository order queries avoid PGRST201 order_status_history embed and attach histories & printer jobs cleanly', async () => {
+    const { SupabaseRepository } = require('../repositories/supabaseRepository');
+    const seenSelects = [];
+    const baseOrder = {
+      id: 'ord-1',
+      order_number: 'BWL-0001',
+      status: 'confirmed',
+      payment_status: 'paid',
+      order_items: [{ id: 'oi-1', product_name_snapshot: 'Chicken Roll' }],
+    };
+
+    const makeChain = (rows, single = false) => {
+      const chain = {
+        eq: () => chain,
+        in: () => chain,
+        order: () => chain,
+        limit: () => chain,
+        maybeSingle: async () => ({ data: rows[0] || null, error: null }),
+        then: (resolve) => resolve({ data: single ? rows[0] || null : rows, error: null }),
+      };
+      return chain;
+    };
+
+    const fakeDb = {
+      from: (table) => ({
+        select: (cols) => {
+          seenSelects.push({ table, cols });
+          if (table === 'orders') {
+            assert.equal(
+              cols.includes('order_status_history'),
+              false,
+              'Must not embed order_status_history to avoid PGRST201 multi-FK error'
+            );
+            return makeChain([baseOrder]);
+          }
+          if (table === 'order_status_history') {
+            return makeChain([
+              { id: 'h1', order_id: 'ord-1', to_status: 'pending' },
+              { id: 'h2', order_id: 'ord-1', to_status: 'confirmed' },
+            ]);
+          }
+          if (table === 'printer_jobs') {
+            return makeChain([{ id: 'pj-1', order_id: 'ord-1', status: 'queued' }]);
+          }
+          return makeChain([]);
+        },
+      }),
+    };
+
+    const repo = new SupabaseRepository(fakeDb);
+    const byId = await repo.getOrderById('ord-1');
+    assert.equal(byId.order_status_history.length, 2);
+
+    const byNum = await repo.getOrderByNumber('BWL-0001');
+    assert.equal(byNum.order_items.length, 1);
+    assert.equal(byNum.order_status_history[1].to_status, 'confirmed');
+
+    const listed = await repo.listOrders({ brandId: 'brand-bwl' });
+    assert.equal(listed.length, 1);
+    assert.equal(listed[0].order_status_history.length, 2);
+    assert.equal(listed[0].printer_job.status, 'queued');
+    assert.ok(seenSelects.length >= 6);
+  });
 });

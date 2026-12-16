@@ -1218,26 +1218,52 @@ class SupabaseRepository {
     return { ...order, order_items: insertedItems };
   }
 
+  async _attachOrderStatusHistories(orders) {
+    if (!Array.isArray(orders) || orders.length === 0) return [];
+    const orderIds = orders.map((o) => o.id);
+    const historyRes = await this.db
+      .from('order_status_history')
+      .select('*')
+      .in('order_id', orderIds)
+      .order('created_at', { ascending: true });
+    const historyRows = historyRes.error ? [] : historyRes.data || [];
+    const historyByOrder = new Map();
+    for (const h of historyRows) {
+      if (!historyByOrder.has(h.order_id)) historyByOrder.set(h.order_id, []);
+      historyByOrder.get(h.order_id).push(h);
+    }
+    return orders.map((o) => ({
+      ...o,
+      order_status_history: historyByOrder.get(o.id) || [],
+    }));
+  }
+
   async getOrderById(orderId) {
-    return must(
+    const order = must(
       await this.db
         .from('orders')
-        .select('*, order_items(*), order_status_history(*)')
+        .select('*, order_items(*)')
         .eq('id', orderId)
         .maybeSingle(),
       'getOrderById'
     );
+    if (!order) return null;
+    const [enriched] = await this._attachOrderStatusHistories([order]);
+    return enriched;
   }
 
   async getOrderByNumber(orderNumber) {
-    return must(
+    const order = must(
       await this.db
         .from('orders')
-        .select('*, order_items(*), order_status_history(*)')
+        .select('*, order_items(*)')
         .eq('order_number', orderNumber)
         .maybeSingle(),
       'getOrderByNumber'
     );
+    if (!order) return null;
+    const [enriched] = await this._attachOrderStatusHistories([order]);
+    return enriched;
   }
 
   async getOrdersByTokenPairs(tokenPairs) {
@@ -1261,7 +1287,7 @@ class SupabaseRepository {
   async listOrders({ brandId = null, outletId = null, customerId = null, status = null, limit = 50 } = {}) {
     let q = this.db
       .from('orders')
-      .select('*, order_items(*), order_status_history(*)')
+      .select('*, order_items(*)')
       .order('placed_at', { ascending: false })
       .limit(limit);
     if (brandId) q = q.eq('brand_id', brandId);
@@ -1272,18 +1298,21 @@ class SupabaseRepository {
     if (orders.length === 0) return [];
 
     const orderIds = orders.map((o) => o.id);
-    const jobsRes = await this.db
-      .from('printer_jobs')
-      .select('id, order_id, status, attempts, last_error, printed_at, created_at')
-      .in('order_id', orderIds)
-      .order('created_at', { ascending: false });
+    const [enrichedOrders, jobsRes] = await Promise.all([
+      this._attachOrderStatusHistories(orders),
+      this.db
+        .from('printer_jobs')
+        .select('id, order_id, status, attempts, last_error, printed_at, created_at')
+        .in('order_id', orderIds)
+        .order('created_at', { ascending: false }),
+    ]);
     const jobs = jobsRes.error ? [] : jobsRes.data || [];
     const jobByOrder = new Map();
     for (const j of jobs) {
       if (!jobByOrder.has(j.order_id)) jobByOrder.set(j.order_id, j);
     }
 
-    return orders.map((o) => ({
+    return enrichedOrders.map((o) => ({
       ...o,
       printer_job: jobByOrder.get(o.id) || null,
     }));
