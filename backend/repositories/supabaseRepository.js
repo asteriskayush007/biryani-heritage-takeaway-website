@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const { normalizePhoneE164 } = require('../config/env');
 const { getSupabaseAdmin, isSupabaseServerConfigured } = require('../config/supabase');
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -71,7 +72,9 @@ class SupabaseRepository {
   }
 
   async getOrCreateCustomerByPhone({ phone, authUserId = null, fullName = '', email = '' }) {
-    const normalizedPhone = String(phone || '').trim();
+    const rawPhone = String(phone || '').trim();
+    const normalizedPhone = normalizePhoneE164(rawPhone) || rawPhone;
+    const altPhoneNoPlus = normalizedPhone.startsWith('+') ? normalizedPhone.slice(1) : '';
     if (authUserId) {
       const byAuth = must(
         await this.db.from('customers').select('*').eq('auth_user_id', authUserId).maybeSingle(),
@@ -81,10 +84,16 @@ class SupabaseRepository {
     }
 
     if (normalizedPhone) {
-      const byPhone = must(
+      let byPhone = must(
         await this.db.from('customers').select('*').eq('phone', normalizedPhone).maybeSingle(),
         'findCustomerByPhone'
       );
+      if (!byPhone && altPhoneNoPlus) {
+        byPhone = must(
+          await this.db.from('customers').select('*').eq('phone', altPhoneNoPlus).maybeSingle(),
+          'findCustomerByPhoneNoPlus'
+        );
+      }
       if (byPhone) {
         if (authUserId && !byPhone.auth_user_id) {
           return must(

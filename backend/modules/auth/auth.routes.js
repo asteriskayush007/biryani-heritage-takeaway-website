@@ -1,12 +1,20 @@
 const express = require('express');
-const { getSupabaseAdmin, isSupabaseServerConfigured } = require('../../config/supabase');
+const { normalizePhoneE164 } = require('../../config/env');
+const {
+  createSupabaseAuthClient,
+  isSupabaseServerConfigured,
+} = require('../../config/supabase');
 const { AppError, asyncHandler, sendOk } = require('../../utils/apiResponse');
 const {
   verifyEnvAdminCredentials,
   issueEnvAdminToken,
 } = require('../../services/envAdminAuth');
 
-function createAuthRoutes({ repository, authMw }) {
+function createAuthRoutes({
+  repository,
+  authMw,
+  authClientFactory = createSupabaseAuthClient,
+}) {
   const router = express.Router();
 
   // Admin Login: checks server .env credentials first (live reload on .env update),
@@ -33,7 +41,7 @@ function createAuthRoutes({ repository, authMw }) {
 
       if (isSupabaseServerConfigured()) {
         try {
-          const { data, error } = await getSupabaseAdmin().auth.signInWithPassword({
+          const { data, error } = await authClientFactory().auth.signInWithPassword({
             email,
             password,
           });
@@ -74,11 +82,11 @@ function createAuthRoutes({ repository, authMw }) {
   router.post(
     '/customer/otp',
     asyncHandler(async (req, res) => {
-      const phone = String(req.body?.phone || '').trim();
+      const phone = normalizePhoneE164(req.body?.phone);
       if (!phone || phone.length < 10) {
         throw new AppError(400, 'INVALID_PHONE', 'Valid phone number is required.');
       }
-      const { error } = await getSupabaseAdmin().auth.signInWithOtp({ phone });
+      const { error } = await authClientFactory().auth.signInWithOtp({ phone });
       if (error) {
         throw new AppError(400, 'OTP_REQUEST_FAILED', error.message);
       }
@@ -90,12 +98,12 @@ function createAuthRoutes({ repository, authMw }) {
   router.post(
     '/customer/verify',
     asyncHandler(async (req, res) => {
-      const phone = String(req.body?.phone || '').trim();
+      const phone = normalizePhoneE164(req.body?.phone);
       const token = String(req.body?.token || '').trim();
       if (!phone || !token) {
         throw new AppError(400, 'INVALID_OTP_PAYLOAD', 'phone and OTP token are required.');
       }
-      const { data, error } = await getSupabaseAdmin().auth.verifyOtp({
+      const { data, error } = await authClientFactory().auth.verifyOtp({
         phone,
         token,
         type: 'sms',
@@ -103,8 +111,9 @@ function createAuthRoutes({ repository, authMw }) {
       if (error || !data?.session || !data?.user) {
         throw new AppError(401, 'OTP_VERIFY_FAILED', error?.message || 'Invalid or expired OTP.');
       }
+      const resolvedPhone = normalizePhoneE164(data.user.phone || phone) || phone;
       const customer = await repository.getOrCreateCustomerByPhone({
-        phone: data.user.phone || phone,
+        phone: resolvedPhone,
         authUserId: data.user.id,
       });
       const loyalty = await repository.getLoyaltySummary(customer.id);

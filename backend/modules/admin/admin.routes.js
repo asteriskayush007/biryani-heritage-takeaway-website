@@ -110,7 +110,7 @@ function createAdminRoutes({ repository, orderService, authMw, brandCtx }) {
         throw new AppError(403, 'FORBIDDEN_OUTLET', 'Not authorized to reprint for this outlet.');
       }
 
-      await orderService.dispatchApprovedOrderEffects(order);
+      await orderService.dispatchApprovedOrderEffects(order, null, { notifyConfirmed: false });
       return sendOk(res, { queued: true, orderId: order.order_number });
     })
   );

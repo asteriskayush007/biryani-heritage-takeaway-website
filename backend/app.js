@@ -3,7 +3,7 @@ const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
 
-const { getEnvConfig, getBrandRazorpayCredentials } = require('./config/env');
+const { getEnvConfig, getBrandRazorpayCredentials, normalizeOrigin } = require('./config/env');
 const { isSupabaseServerConfigured } = require('./config/supabase');
 const { SupabaseRepository } = require('./repositories/supabaseRepository');
 const { createAuthMiddleware } = require('./middleware/auth');
@@ -13,6 +13,7 @@ const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
 
 const { OrderService } = require('./modules/orders/orderService');
 const { PaymentService } = require('./modules/payments/paymentService');
+const { TwilioMessagingService } = require('./services/twilioService');
 const { createAuthRoutes } = require('./modules/auth/auth.routes');
 const { createBrandsRoutes } = require('./modules/brands/brands.routes');
 const { createOutletsRoutes } = require('./modules/outlets/outlets.routes');
@@ -35,8 +36,10 @@ const { createLegacyOrderRoutes } = require('./routes/orderRoutes');
 function createApp({
   repository = new SupabaseRepository(),
   verifyJwt = undefined,
+  authClientFactory = undefined,
   razorpayFactory = undefined,
   emailSender = undefined,
+  messagingService = new TwilioMessagingService(),
   getIo = () => null,
 } = {}) {
   const cfg = getEnvConfig();
@@ -51,10 +54,28 @@ function createApp({
     app.use(morgan('dev'));
   }
 
+  app.use((req, res, next) => {
+    const rawOrigin = req.headers.origin;
+    if (req.method === 'OPTIONS' && rawOrigin) {
+      const normalized = normalizeOrigin(rawOrigin);
+      if (!cfg.allowedOrigins.includes(normalized)) {
+        return res.status(403).json({
+          success: false,
+          error: {
+            code: 'CORS_ORIGIN_NOT_ALLOWED',
+            message: `Origin "${rawOrigin}" is not allowed by FoodOps CORS policy.`,
+          },
+        });
+      }
+    }
+    return next();
+  });
+
   app.use(
     cors({
       origin: (origin, callback) => {
-        const normalized = origin ? origin.replace(/\/+$/, '') : '';
+        // Native mobile apps, Razorpay webhooks, and server-to-server calls have no Origin header
+        const normalized = normalizeOrigin(origin);
         if (!normalized || cfg.allowedOrigins.includes(normalized)) {
           return callback(null, true);
         }
@@ -90,6 +111,7 @@ function createApp({
     repository,
     razorpayFactory,
     emailSender,
+    messagingService,
     getIo,
   });
   const paymentService = new PaymentService({
@@ -209,6 +231,7 @@ function createApp({
         database: dbHealth,
         brands: brandStatuses,
         globalOffersCount,
+        messaging: messagingService ? messagingService.getPublicStatus() : null,
       },
     });
   };
@@ -217,7 +240,7 @@ function createApp({
 
   // Versioned Multi-Brand REST API (/api/v1/*)
   const brandsRouter = createBrandsRoutes({ repository, brandCtx });
-  app.use('/api/v1/auth', authLimiter, createAuthRoutes({ repository, authMw }));
+  app.use('/api/v1/auth', authLimiter, createAuthRoutes({ repository, authMw, authClientFactory }));
   app.use('/api/v1/brands', publicLimiter, brandsRouter);
   app.use('/api/brands', publicLimiter, brandsRouter);
   app.use('/api/v1/outlets', publicLimiter, createOutletsRoutes({ repository, brandCtx }));
@@ -228,7 +251,11 @@ function createApp({
   app.use('/api/v1', checkoutLimiter, createOrdersRoutes({ repository, orderService, authMw, brandCtx }));
   app.use('/api/v1/payments', checkoutLimiter, createPaymentsRoutes({ repository, paymentService, authMw }));
   app.use('/api/v1/printer', createPrinterRoutes({ repository }));
-  app.use('/api/v1/notifications', publicLimiter, createNotificationsRoutes({ repository, authMw }));
+  app.use(
+    '/api/v1/notifications',
+    publicLimiter,
+    createNotificationsRoutes({ repository, authMw, messagingService })
+  );
   app.use(
     '/api/v1/admin',
     adminLimiter,

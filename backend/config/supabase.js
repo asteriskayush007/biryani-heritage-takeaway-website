@@ -32,6 +32,27 @@ function getSupabaseAdmin() {
 }
 
 /**
+ * Creates a fresh, ephemeral Supabase client for auth mutations
+ * (signInWithPassword, signInWithOtp, verifyOtp) so in-memory user sessions
+ * never overwrite the singleton service_role client's Authorization header.
+ */
+function createSupabaseAuthClient() {
+  const cfg = getEnvConfig();
+  if (!cfg.supabaseUrl || (!cfg.supabaseAnonKey && !cfg.supabaseServiceRoleKey)) {
+    throw new Error(
+      'Supabase auth configuration missing: SUPABASE_URL and key are required.'
+    );
+  }
+  return createClient(cfg.supabaseUrl, cfg.supabaseServiceRoleKey || cfg.supabaseAnonKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+  });
+}
+
+/**
  * Verifies a Supabase end-user JWT via Supabase Auth server API.
  */
 async function verifySupabaseUserJwt(accessToken) {
@@ -46,5 +67,6 @@ async function verifySupabaseUserJwt(accessToken) {
 module.exports = {
   isSupabaseServerConfigured,
   getSupabaseAdmin,
+  createSupabaseAuthClient,
   verifySupabaseUserJwt,
 };

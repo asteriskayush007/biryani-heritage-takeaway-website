@@ -1,8 +1,23 @@
 const crypto = require('crypto');
-const { getEnvConfig } = require('../config/env');
+const { getEnvConfig, normalizeOrigin } = require('../config/env');
 const { AppError, asyncHandler } = require('../utils/apiResponse');
 const { verifyRazorpayPaymentSignature } = require('../utils/crypto');
 const { createRazorpayClient } = require('../services/razorpayService');
+
+function assertLegacyTbhOrigin(req) {
+  const rawOrigin = req.headers.origin;
+  if (!rawOrigin) return;
+  const cfg = getEnvConfig();
+  const normalized = normalizeOrigin(rawOrigin);
+  const pinnedBrand = normalized ? cfg.originBrandMap[normalized] : null;
+  if (pinnedBrand && pinnedBrand !== 'tbh') {
+    throw new AppError(
+      403,
+      'FORBIDDEN_CROSS_BRAND_ORIGIN',
+      `Origin "${normalized}" is restricted to brand "${pinnedBrand}" and cannot access TBH legacy routes.`
+    );
+  }
+}
 
 /**
  * Legacy TBH Express controller compatibility bridge (/api/orders/*),
@@ -32,6 +47,7 @@ function createLegacyOrderController({
 
   // POST /api/orders/create (legacy Checkout.jsx Step 1)
   const createOrder = asyncHandler(async (req, res) => {
+    assertLegacyTbhOrigin(req);
     const { items, couponCode = null, outletId = null } = req.body;
     const { brand, outlet: defaultOutlet } = await resolveDefaultTbhContext();
     let outlet = defaultOutlet;
@@ -71,6 +87,7 @@ function createLegacyOrderController({
 
   // POST /api/orders/verify (legacy Checkout.jsx Step 4)
   const verifyPayment = asyncHandler(async (req, res) => {
+    assertLegacyTbhOrigin(req);
     const {
       razorpay_order_id,
       razorpay_payment_id,

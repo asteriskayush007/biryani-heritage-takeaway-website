@@ -4,6 +4,10 @@ const { computeAuthoritativeQuote } = require('../../utils/pricing');
 const { createRazorpayClient } = require('../../services/razorpayService');
 const { emitPrintJobToOutlet } = require('../../services/socketService');
 const { sendReceiptEmails } = require('../../services/emailService');
+const {
+  STATUS_TO_NOTIFICATION_EVENT,
+  TwilioMessagingService,
+} = require('../../services/twilioService');
 
 const ALLOWED_ORDER_TRANSITIONS = {
   pending: ['confirmed', 'cancelled'],
@@ -60,10 +64,17 @@ function buildPrinterPayload({ order, brand }) {
 }
 
 class OrderService {
-  constructor({ repository, razorpayFactory = createRazorpayClient, emailSender = sendReceiptEmails, getIo = () => null }) {
+  constructor({
+    repository,
+    razorpayFactory = createRazorpayClient,
+    emailSender = sendReceiptEmails,
+    messagingService = new TwilioMessagingService(),
+    getIo = () => null,
+  }) {
     this.repository = repository;
     this.razorpayFactory = razorpayFactory;
     this.emailSender = emailSender;
+    this.messagingService = messagingService;
     this.getIo = getIo;
   }
 
@@ -256,7 +267,15 @@ class OrderService {
         signature_verified: false,
       });
     } else {
-      await this.dispatchApprovedOrderEffects(order, brand);
+      await this.dispatchApprovedOrderEffects(order, brand, { notifyConfirmed: false });
+    }
+
+    if (this.messagingService) {
+      void this.messagingService.notifyOrderEvent({
+        event: 'order_placed',
+        order,
+        brand,
+      });
     }
 
     return {
@@ -278,7 +297,7 @@ class OrderService {
    * Executes printer queue creation, Socket.IO outlet broadcast, and email receipt
    * ONLY after payment/COD state is authorized.
    */
-  async dispatchApprovedOrderEffects(order, brand = null) {
+  async dispatchApprovedOrderEffects(order, brand = null, { notifyConfirmed = true } = {}) {
     const resolvedBrand = brand || (await this.repository.getBrandBySlugOrId(order.brand_id));
     const fullOrder = order.order_items ? order : await this.repository.getOrderById(order.id);
     const payloadSnapshot = buildPrinterPayload({ order: fullOrder, brand: resolvedBrand });
@@ -299,6 +318,13 @@ class OrderService {
         },
         resolvedBrand
       );
+      if (notifyConfirmed && this.messagingService) {
+        void this.messagingService.notifyOrderEvent({
+          event: 'order_confirmed',
+          order: fullOrder,
+          brand: resolvedBrand,
+        });
+      }
     }
   }
 
@@ -334,6 +360,18 @@ class OrderService {
       oldData: { status: existing.status },
       newData: { status: nextStatus, note },
     });
+
+    const mappedEvent = STATUS_TO_NOTIFICATION_EVENT[nextStatus];
+    if (mappedEvent && this.messagingService) {
+      const brand = await this.repository
+        .getBrandBySlugOrId(existing.brand_id)
+        .catch(() => null);
+      void this.messagingService.notifyOrderEvent({
+        event: mappedEvent,
+        order: updated,
+        brand,
+      });
+    }
 
     return updated;
   }
