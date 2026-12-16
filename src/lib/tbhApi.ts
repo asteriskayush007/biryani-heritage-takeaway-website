@@ -1,9 +1,15 @@
-const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
-export const TBH_BRAND_SLUG = (env.VITE_BRAND_SLUG || 'tbh').trim() || 'tbh';
+const env = (import.meta as unknown as { env?: Record<string, unknown> }).env ?? {};
+export const TBH_BRAND_SLUG =
+  (typeof env.VITE_BRAND_SLUG === 'string' && env.VITE_BRAND_SLUG.trim()) || 'tbh';
 
+const CENTRAL_PROD_BACKEND_URL = 'https://biryani-heritage-takeaway-website.onrender.com';
+const configuredBackendUrl =
+  typeof env.VITE_BACKEND_URL === 'string'
+    ? env.VITE_BACKEND_URL.trim().replace(/\/+$/, '')
+    : '';
 const BACKEND_URL =
-  env.VITE_BACKEND_URL?.replace(/\/+$/, '') ||
-  'http://localhost:5001';
+  configuredBackendUrl ||
+  (env.PROD ? CENTRAL_PROD_BACKEND_URL : 'http://localhost:5001');
 
 export interface TbhVariant {
   id: string;
