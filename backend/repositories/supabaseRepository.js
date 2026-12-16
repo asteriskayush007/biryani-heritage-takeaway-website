@@ -1104,24 +1104,48 @@ class SupabaseRepository {
     const prefix =
       brand.order_prefix ||
       (brand.slug === 'tbh' ? 'TBH' : brand.slug === 'bawaal' ? 'BWL' : 'CRV');
-    const nextVal = must(
-      await this.db.rpc('nextval_order_seq', { p_brand_id: brand.id }).catch(async () => ({ data: null })),
-      'ignored'
-    );
-    if (typeof nextVal === 'number') {
-      return `${prefix}-${String(nextVal).padStart(4, '0')}`;
+
+    try {
+      const rpcRes = await this.db.rpc('nextval_order_seq', { p_brand_id: brand.id });
+      if (rpcRes && !rpcRes.error && typeof rpcRes.data === 'number') {
+        return `${prefix}-${String(rpcRes.data).padStart(4, '0')}`;
+      }
+    } catch {
+      // Fall back to atomic optimistic update on brands.order_seq when RPC is absent.
     }
 
-    const updated = must(
-      await this.db
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const freshBrand = must(
+        await this.db
+          .from('brands')
+          .select('order_seq')
+          .eq('id', brand.id)
+          .single(),
+        'readBrandOrderSeq'
+      );
+      const currentSeq = Number(freshBrand?.order_seq || 0);
+      const nextSeq = currentSeq + 1;
+
+      const { data: updated, error: updateError } = await this.db
         .from('brands')
-        .update({ order_seq: Number(brand.order_seq || 0) + 1 })
+        .update({ order_seq: nextSeq })
         .eq('id', brand.id)
+        .eq('order_seq', currentSeq)
         .select('order_seq')
-        .single(),
-      'incrementBrandOrderSeq'
-    );
-    return `${prefix}-${String(updated.order_seq).padStart(4, '0')}`;
+        .maybeSingle();
+
+      if (updateError) {
+        const err = new Error(`Database error (incrementBrandOrderSeq): ${updateError.message}`);
+        err.dbCode = updateError.code;
+        throw err;
+      }
+
+      if (updated && typeof updated.order_seq === 'number') {
+        return `${prefix}-${String(updated.order_seq).padStart(4, '0')}`;
+      }
+    }
+
+    return `${prefix}-${Date.now().toString().slice(-6)}${crypto.randomInt(10, 99)}`;
   }
 
   async createOrderWithSnapshots({

@@ -105,18 +105,21 @@ class PaymentService {
 
     // Credit 8+1 earn_order entry safely if not free reward
     if (!order.is_loyalty_reward_order && order.customer_id) {
-      await this.repository.db
-        .from('loyalty_ledger')
-        .upsert(
-          {
-            customer_id: order.customer_id,
-            order_id: order.id,
-            brand_id: order.brand_id,
-            entry_type: 'earn_order',
-          },
-          { onConflict: 'order_id' }
-        )
-        .catch(() => {});
+      try {
+        await this.repository.db
+          .from('loyalty_ledger')
+          .upsert(
+            {
+              customer_id: order.customer_id,
+              order_id: order.id,
+              brand_id: order.brand_id,
+              entry_type: 'earn_order',
+            },
+            { onConflict: 'order_id' }
+          );
+      } catch {
+        // Non-blocking loyalty credit fallback
+      }
     }
 
     // 5. Emit printer job + email ONLY after verified payment!

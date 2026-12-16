@@ -662,4 +662,45 @@ describe('FoodOps Twilio Programmable Messaging Service & Multi-Brand Isolation'
     assert.equal(rzpFail.json.error.code, 'RAZORPAY_ORDER_FAILED');
     assert.match(rzpFail.json.error.message, /Authentication failed/);
   });
+
+  test('11. SupabaseRepository.generateBrandOrderNumber falls back cleanly when nextval_order_seq RPC is missing', async () => {
+    const { SupabaseRepository } = require('../repositories/supabaseRepository');
+    let storedSeq = 0;
+
+    const fakeDb = {
+      rpc: async () => ({
+        data: null,
+        error: { code: 'PGRST202', message: 'Could not find the function public.nextval_order_seq' },
+      }),
+      from: (table) => {
+        assert.equal(table, 'brands');
+        return {
+          select: () => ({
+            eq: () => ({
+              single: async () => ({ data: { order_seq: storedSeq }, error: null }),
+            }),
+          }),
+          update: (patch) => ({
+            eq: (_col1, _val1) => ({
+              eq: (_col2, expectedSeq) => ({
+                select: () => ({
+                  maybeSingle: async () => {
+                    if (storedSeq !== expectedSeq) return { data: null, error: null };
+                    storedSeq = patch.order_seq;
+                    return { data: { order_seq: storedSeq }, error: null };
+                  },
+                }),
+              }),
+            }),
+          }),
+        };
+      },
+    };
+
+    const repo = new SupabaseRepository(fakeDb);
+    const num1 = await repo.generateBrandOrderNumber({ id: 'brand-bwl', slug: 'bawaal', order_prefix: 'BWL', order_seq: 0 });
+    const num2 = await repo.generateBrandOrderNumber({ id: 'brand-bwl', slug: 'bawaal', order_prefix: 'BWL', order_seq: 0 });
+    assert.equal(num1, 'BWL-0001');
+    assert.equal(num2, 'BWL-0002');
+  });
 });
